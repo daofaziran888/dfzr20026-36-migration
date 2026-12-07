@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,11 +14,21 @@ from app.dispatch_feature import router as feature_router
 from app.dispatch_business import router as business_router
 from app.analysis import router as analysis_router
 from app.intake import router as intake_router
+from app.lease_time import router as lease_time_router
 from app.config import settings
 from app.routers import ROUTERS
 from app.store import store
 
-app = FastAPI(title="电梯安全监察调度服务", version="1.0.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """启动时迁移存量租约：有依据的补上带时区时刻，缺依据的保留墙上时间待补证。"""
+    from app.lease_time import migrate_rows
+
+    migrate_rows()
+    yield
+
+
+app = FastAPI(title="电梯安全监察调度服务", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -44,5 +56,6 @@ app.include_router(feature_router)
 app.include_router(business_router)
 app.include_router(analysis_router)
 app.include_router(intake_router)
+app.include_router(lease_time_router)
 for module in ROUTERS:
     app.include_router(module.router)
